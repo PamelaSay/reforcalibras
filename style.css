@@ -1936,3 +1936,56 @@ footer {
     background: #ffffff;
     color: #1d3557;
 }
+
+@media (max-width: 900px) {
+    .menu:has(.dropbtn[aria-expanded="true"]) {
+        max-height: 85vh;
+        overflow-y: auto;
+    }
+
+    #menu-links {
+        width: 100%;
+        min-width: 0;
+    }
+
+    #menu-links .dropdown {
+        width: 100%;
+    }
+
+    #menu-links .dropdown-content,
+    #menu-links .submenu-content {
+        display: none;
+        position: static;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    #menu-links [aria-expanded="true"] + .dropdown-content,
+    #menu-links [aria-expanded="true"] + .submenu-content {
+        display: flex;
+    }
+
+    #menu-links .submenu-content {
+        padding: 8px 0 0 12px;
+    }
+
+    #menu-links .dropbtn,
+    #menu-links .item-menu,
+    #menu-links .submenu-content a {
+        width: 100%;
+        box-sizing: border-box;
+        overflow-wrap: anywhere;
+    }
+
+    #menu-links .dropbtn:hover,
+    #menu-links .item-menu:hover,
+    #menu-links .submenu-content a:hover {
+        transform: none;
+    }
+
+    #menu-links .item-menu > span {
+        display: inline-block;
+        transform: rotate(90deg);
+    }
+}

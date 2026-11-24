@@ -220,7 +220,7 @@ async function abrirRelatorioVisitaAnonima(uid){
         area.appendChild(novoNoPainel('h2','Visita anônima '+p.numeroVisita));
         area.appendChild(novoNoPainel('p','Sessão sem cadastro: não representa uma pessoa única. Conteúdo aberto não comprova que a aula foi assistida.'));
         const dados=novoNoPainel('dl');
-        [['Origem',p.origem],['Domínio de origem',p.origemDominio||'Não identificado'],['Primeira página',p.paginaInicial],['Dispositivo',p.dispositivo],['Relação com a comunidade surda (autodeclarada)',textoPerfilComunidade(p.perfilComunidade)],['Consentimento para esta sessão','Aceito'],['Data do aceite / início da coleta',dataPainel(p.consentiuEm)],['Última página registrada em',dataPainel(p.ultimoAcesso)],['Conteúdos diferentes abertos',conteudos.size],['Tentativas de exercício',r.length],['Soma das últimas notas por exercício',somarUltimasNotas(r)]].forEach(([k,v])=>dados.append(novoNoPainel('dt',k),novoNoPainel('dd',v||'Não informado')));
+        [['Origem',p.origem],['Domínio de origem',p.origemDominio||'Não identificado'],['Primeira página',p.paginaInicial],['Dispositivo',p.dispositivo],['Relação com a comunidade surda (autodeclarada)',textoPerfilComunidade(p.perfilComunidade)],['Consentimento para esta sessão','Aceito'],['Data do aceite / início da coleta',dataPainel(p.consentiuEm)],['Última página registrada em',dataPainel(p.ultimoAcesso)],['Conteúdos diferentes abertos',conteudos.size],['Tentativas de exercício',r.length],['Soma das últimas notas por exercício',somarUltimasNotas(r)]].forEach(([k,v])=>dados.append(novoNoPainel('dt',k),novoNoPainel('dd',v??'Não informado')));
         area.appendChild(dados);
         area.appendChild(tabelaPainel('Conteúdos abertos nesta sessão',['Data','Conteúdo','Página'],conteudos.docs.map(d=>{const c=d.data();return [dataPainel(c.acessadoEm),c.conteudo,c.pagina];})));
         const ultimos=new Set(ultimosResultadosDosExercicios(r));
@@ -231,16 +231,75 @@ async function abrirRelatorioVisitaAnonima(uid){
     }catch(_){if(adminAutorizada&&versao===versaoAcessoPainel&&requisicao===versaoRelatorioPainel){area.textContent='Não foi possível carregar a visita. Confira a conexão e as regras.';}}
 }
 
-elPainel('resumoColeta').addEventListener('click',()=>{
-    if(!adminAutorizada)return;
-    versaoRelatorioPainel++;
-    const area=elPainel('relatorio');area.replaceChildren();
-    const imprimir=novoNoPainel('button','Imprimir resumo','nao-imprimir');imprimir.onclick=()=>{if(adminAutorizada)window.print();};area.appendChild(imprimir);
-    area.appendChild(novoNoPainel('h2','Resumo dos registros disponíveis'));
-    area.appendChild(novoNoPainel('p','Cadastros e sessões são medidas diferentes. Não some as duas quantidades para informar o número de pessoas. Só entram abaixo as sessões sem cadastro com aceite da pesquisa. Recusas e visitas anteriores à atualização não são contadas.'));
-    area.appendChild(tabelaPainel('Bases separadas',['Medida','Quantidade'],[['Contas cadastradas (sem administradores)',participantesPainel.length],['Contas com consentimento da pesquisa',participantesPainel.filter(p=>p.consentimentoPesquisa===true||(p.consentimentoPesquisa===undefined&&p.termosAceitos===true)).length],['Sessões sem cadastro com consentimento',visitasPainel.length],['Contas administrativas com testes (excluídas da coleta)',testesAdministrativosPainel.length]]));
-    function contar(campo,rotulo){const contagem=new Map();visitasPainel.forEach(p=>{const valor=rotulo(p[campo]);contagem.set(valor,(contagem.get(valor)||0)+1);});return [...contagem];}
-    area.appendChild(tabelaPainel('Origem das sessões sem cadastro',['Origem','Sessões'],contar('origem',v=>v||'Não identificada')));
-    area.appendChild(tabelaPainel('Comunidade: autodeclaração das sessões sem cadastro',['Resposta','Sessões'],contar('perfilComunidade',textoPerfilComunidade)));
-    statusPainel('Resumo pronto. Consulte cada visita para ver os conteúdos e as respostas.');
+async function carregarAtividadeDasVisitas() {
+    const porOrigem = new Map();
+    const tamanhoLote = 10;
+    for (let inicio = 0; inicio < visitasPainel.length; inicio += tamanhoLote) {
+        const lote = visitasPainel.slice(inicio, inicio + tamanhoLote);
+        const atividade = await Promise.all(lote.map(async visita => {
+            const ref = dbPesquisa.collection('visitasAnonimas').doc(visita.uid);
+            const [jogos, resultados] = await Promise.all([
+                ref.collection('conteudos').where('conteudo', '>=', 'Exercício:')
+                    .where('conteudo', '<', 'Exercício;').limit(1).get(),
+                ref.collection('resultados').limit(1).get()
+            ]);
+            return { origem: visita.origem || 'Não identificada', abriu: !jogos.empty || !resultados.empty,
+                tentou: !resultados.empty };
+        }));
+        for (const visita of atividade) {
+            const contagem = porOrigem.get(visita.origem) || [0, 0, 0];
+            contagem[0]++;
+            if (visita.abriu) contagem[1]++;
+            if (visita.tentou) contagem[2]++;
+            porOrigem.set(visita.origem, contagem);
+        }
+    }
+    return [...porOrigem].map(([origem, contagem]) => [origem, ...contagem]);
+}
+
+elPainel('resumoColeta').addEventListener('click', async () => {
+    if (!adminAutorizada) return;
+    const requisicao = ++versaoRelatorioPainel;
+    const area = elPainel('relatorio');
+    area.textContent = 'Carregando resumo…';
+    const [contador, atividade] = await Promise.allSettled([
+        dbPesquisa.collection('estatisticas').doc('visitas-index').get(),
+        carregarAtividadeDasVisitas()
+    ]);
+    if (!adminAutorizada || requisicao !== versaoRelatorioPainel) return;
+
+    let totalVisitas = 'Indisponível';
+    if (contador.status === 'fulfilled') {
+        const doc = contador.value;
+        const total = doc.exists ? doc.data().total : 0;
+        if (Number.isFinite(total)) totalVisitas = total.toLocaleString('pt-BR');
+    }
+    area.replaceChildren();
+    const imprimir = novoNoPainel('button', 'Imprimir resumo', 'nao-imprimir');
+    imprimir.onclick = () => { if (adminAutorizada) window.print(); };
+    area.appendChild(imprimir);
+    area.appendChild(novoNoPainel('h2', 'Resumo dos registros disponíveis'));
+    area.appendChild(novoNoPainel('p', 'O contador público mede visitas à página inicial. Uma mesma pessoa pode acessar em várias sessões. Os dados de atividade sem cadastro incluem apenas sessões que aceitaram participar da pesquisa.'));
+    area.appendChild(tabelaPainel('Visitas e cadastros', ['Medida', 'Quantidade'], [
+        ['Visitas à página inicial (contador público)', totalVisitas],
+        ['Perfis cadastrados no painel (sem administradores)', participantesPainel.length],
+        ['Perfis com consentimento da pesquisa', participantesPainel.filter(p =>
+            p.consentimentoPesquisa === true || (p.consentimentoPesquisa === undefined && p.termosAceitos === true)).length],
+        ['Sessões sem cadastro com consentimento', visitasPainel.length],
+        ['Contas administrativas com testes (excluídas da coleta)', testesAdministrativosPainel.length]
+    ]));
+    if (atividade.status === 'fulfilled') {
+        area.appendChild(tabelaPainel('Atividade sem cadastro por origem',
+            ['Origem', 'Sessões registradas', 'Abriram um jogo', 'Tiveram tentativa registrada'], atividade.value));
+    } else {
+        area.appendChild(novoNoPainel('p', 'Não foi possível carregar a atividade por origem. Tente abrir o resumo novamente.'));
+    }
+
+    const comunidade = new Map();
+    visitasPainel.forEach(visita => {
+        const resposta = textoPerfilComunidade(visita.perfilComunidade);
+        comunidade.set(resposta, (comunidade.get(resposta) || 0) + 1);
+    });
+    area.appendChild(tabelaPainel('Relação autodeclarada com a comunidade surda', ['Resposta', 'Sessões'], [...comunidade]));
+    statusPainel('Resumo pronto. Selecione uma sessão sem cadastro para consultar os conteúdos e as respostas.');
 });

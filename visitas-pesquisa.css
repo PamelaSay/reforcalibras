@@ -1,0 +1,36 @@
+.convite-pesquisa-anonima {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 998;
+    box-sizing: border-box;
+    width: min(30rem, calc(100% - 2rem));
+    max-height: 60vh;
+    overflow: auto;
+    padding: 1rem;
+    border: 2px solid #d6ab42;
+    border-radius: 1rem;
+    color: #fff;
+    background: #112744;
+    box-shadow: 0 4px 20px #0005;
+    font-family: inherit;
+}
+
+.convite-pesquisa-anonima h2 {
+    margin: 0;
+    font-size: 1.125rem;
+}
+
+.convite-pesquisa-anonima p {
+    margin: .5rem 0;
+}
+
+.convite-pesquisa-anonima button {
+    margin: .25rem .25rem .25rem 0;
+    padding: .5rem .75rem;
+    border: 1px solid #d6ab42;
+    border-radius: .5rem;
+    background: #fff;
+    color: #112744;
+    cursor: pointer;
+}

@@ -265,11 +265,6 @@ async function cadastrar() {
 
         usuarioCriado = credencial.user;
 
-        // Guarda o nome no perfil do Firebase Authentication.
-        await usuarioCriado.updateProfile({
-            displayName: nome
-        });
-
         /*
          * Dados que serão armazenados no Firestore.
          * Observe que não existe nenhum campo chamado "senha".
@@ -299,6 +294,7 @@ async function cadastrar() {
         };
 
         try {
+            await usuarioCriado.updateProfile({ displayName: nome });
             await db
                 .collection("usuarios")
                 .doc(usuarioCriado.uid)
@@ -306,7 +302,7 @@ async function cadastrar() {
 
         } catch (erroFirestore) {
             /*
-             * Se o Firestore recusar a gravação, excluímos a conta
+             * Se o perfil não for salvo, excluímos a conta
              * recém-criada para não deixar um cadastro incompleto.
              */
             await usuarioCriado.delete();
@@ -1636,3 +1632,47 @@ function myFunction() {
     x.className = "menu-links";
   }
 }
+
+function configurarMenuResponsivo() {
+    const menu = document.querySelector('#menu-links .dropdown');
+    if (!menu) return;
+    const telaMenor = window.matchMedia('(max-width: 900px)');
+    const disciplinas = menu.querySelector('.dropbtn');
+    const botoes = [...menu.querySelectorAll('.dropbtn, .item-menu')];
+
+    function fecharMenu() {
+        botoes.forEach(botao => botao.setAttribute('aria-expanded', 'false'));
+    }
+
+    botoes.forEach((botao, indice) => {
+        const painel = botao.nextElementSibling;
+        painel.id = 'menu-disciplinas-' + indice;
+        botao.setAttribute('aria-controls', painel.id);
+        botao.addEventListener('click', () => {
+            if (!telaMenor.matches) return;
+            const abrir = botao.getAttribute('aria-expanded') !== 'true';
+            if (botao === disciplinas) fecharMenu();
+            else botoes.slice(1).forEach(item => item.setAttribute('aria-expanded', 'false'));
+            botao.setAttribute('aria-expanded', String(abrir));
+        });
+    });
+
+    function ajustarTela() {
+        if (telaMenor.matches) fecharMenu();
+        else botoes.forEach(botao => botao.removeAttribute('aria-expanded'));
+    }
+
+    telaMenor.addEventListener('change', ajustarTela);
+    ajustarTela();
+
+    document.addEventListener('click', evento => {
+        if (telaMenor.matches && !menu.contains(evento.target)) fecharMenu();
+    });
+    menu.addEventListener('keydown', evento => {
+        if (!telaMenor.matches || evento.key !== 'Escape') return;
+        fecharMenu();
+        disciplinas.focus();
+    });
+}
+
+configurarMenuResponsivo();
