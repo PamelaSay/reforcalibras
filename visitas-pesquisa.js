@@ -92,43 +92,10 @@ async function registrarResultadoVisitaAnonima(resultado) {
     });
 }
 
-function oferecerParticipacaoAnonima() {
-    const aviso = document.createElement('section');
-    aviso.className = 'convite-pesquisa-anonima';
-    aviso.setAttribute('aria-labelledby', 'titulo-pesquisa-anonima');
-    aviso.innerHTML = `
-        <h2 id="titulo-pesquisa-anonima">Participar da pesquisa</h2>
-        <p>Se você aceitar, a pesquisa do Reforça Libras registrará a origem da visita, o tipo de dispositivo, as páginas abertas e os resultados dos exercícios desta sessão sem cadastro. Você pode usar o site mesmo se preferir recusar.</p>
-        <button type="button" data-decisao="aceitou">Aceito participar</button>
-        <button type="button" data-decisao="recusou">Continuar sem participar</button>
-        <p role="status" hidden></p>`;
-    document.body.append(aviso);
-    const botoes = [...aviso.querySelectorAll('button')];
-    botoes.forEach(botao => botao.addEventListener('click', async () => {
-        sessionStorage.setItem(chaveDecisaoDaVisita(), botao.dataset.decisao);
-        if (botao.dataset.decisao === 'recusou') {
-            aviso.remove();
-            return;
-        }
-        botoes.forEach(item => { item.disabled = true; });
-        try {
-            await registrarConteudoVisitaAnonima();
-            aviso.remove();
-        } catch (erro) {
-            console.error('Falha no registro da visita da pesquisa:', erro);
-            botoes.forEach(item => { item.disabled = false; });
-            const status = aviso.querySelector('[role="status"]');
-            status.hidden = false;
-            status.textContent = 'Não foi possível registrar sua participação. Você pode tentar novamente ou continuar sem participar.';
-        }
-    }));
-}
-
 const pararObservacaoInicialDaVisita = auth.onAuthStateChanged(usuario => {
     pararObservacaoInicialDaVisita();
     if (usuario || !CONTEXTO_ACESSO || localStorage.getItem('reforcaDispositivoPesquisa') === 'sim') return;
     const decisao = sessionStorage.getItem(chaveDecisaoDaVisita());
-    if (!decisao) oferecerParticipacaoAnonima();
     if (decisao === 'aceitou') {
         registrarConteudoVisitaAnonima().catch(erro => console.error('Falha no registro da visita da pesquisa:', erro));
     }
